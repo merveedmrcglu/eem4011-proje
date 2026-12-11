@@ -4,6 +4,10 @@
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{url}
+\usepackage{tikz}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{float}
 \journal{Biomedical Signal Processing and Control}
 
 \begin{document}
@@ -25,15 +29,70 @@ Recent work has addressed related but distinct tasks. Rahman et al. proposed a l
 
 \section{Materials and methods}
 \subsection{Data and evaluation windows}
-The variants 118e00, 118e06, 118e24, 119e00, 119e06, and 119e24 derive from only two base ECG recordings. The sampling rate is 360 Hz. Each variant contributes 78 noisy ten-second windows. Beat annotations provide reference peaks.
+The MIT-BIH Noise Stress Test Database (NSTDB) \cite{nstdb} provides the six analysed variants 118e00, 118e06, 118e24, 119e00, 119e06, and 119e24. They derive from only two base ECG recordings (118 and 119) with electrode-motion noise at 0, 6, and 24 dB; they are not six independent subjects. The first signal channel and the \texttt{atr} beat annotations were read with WFDB at 360 Hz. Only annotation symbols included in the predefined beat-symbol set in the analysis code were retained as references. The initial five minutes are clean. Thereafter, two-minute noisy intervals alternate with two-minute clean intervals. Only the noisy intervals were split into non-overlapping ten-second windows, yielding 78 windows per variant. The first and last 150 ms of each window were excluded from event counting to limit ambiguity at the boundaries.
 
-In a separate fixed-parameter stress test, clean first-lead ECG from MIT-BIH Arrhythmia Database records 100, 101, 103, and 105 \cite{mitdb} was combined with the same 300--900 s excerpt of the NSTDB electrode-motion noise record \texttt{em} at target SNRs of 0, 6, and 24 dB. Noise was zero-meaned and scaled using the RMS of each ECG excerpt. Sixty non-overlapping ten-second windows per base record and SNR were scored. These base ECGs differ from records 118 and 119; the reused noise excerpt is not independent.
+A separate stress test used the first-lead ECG from MIT-BIH Arrhythmia Database records 100, 101, 103, and 105 \cite{mitdb}. For each record, the 300--900 s ECG excerpt was combined with the same 300--900 s excerpt of the NSTDB \texttt{em} electrode-motion noise record. After subtracting the noise mean, the noise was scaled from its RMS and the centred RMS of each clean ECG excerpt to target 0, 6, or 24 dB SNR. The resulting signals were divided into 60 non-overlapping ten-second windows per base record and SNR, again excluding 150 ms at each edge. The ECG base records are distinct from 118 and 119, but the reused noise excerpt is not independent; these are synthetically contaminated signals, not naturally collected noisy clinical recordings.
 
 \subsection{Peak detection and preprocessing}
-The raw-signal baseline uses a minimum peak distance of 0.30 s and prominence of 0.5. The identical detector is applied after a fourth-order, zero-phase 5--20 Hz Butterworth band-pass filter and after eight-level sym4 wavelet soft-thresholding. Parameters are fixed for this comparison.
+The raw-signal baseline is \texttt{scipy.signal.find\_peaks} with minimum distance $\mathrm{round}(0.30f_s)$ samples and prominence 0.5. The identical detector is applied to two separately preprocessed versions of the same signal: a fourth-order 5--20 Hz Butterworth band-pass filter implemented with second-order sections and forward--backward zero-phase filtering, and a \texttt{sym4} discrete-wavelet reconstruction. The wavelet uses up to eight decomposition levels, bounded by the maximum permitted by signal length. Noise scale is estimated from the median absolute deviation of the finest detail coefficients divided by 0.6745; all detail levels receive soft thresholding at $\hat\sigma\sqrt{2\log N}$, followed by reconstruction to the original length. Filtering and wavelet processing are applied to the complete signal before the evaluation windows are counted. The settings are held fixed across the compared methods and the separate stress test.
+
+The analysis does not train a model or extract a separate feature vector: detected sample locations are the detector output. Figure~\ref{fig:workflow} summarises the processing paths. Algorithm~\ref{alg:peak-comparison} records the implemented comparison at a level that distinguishes the original NSTDB analysis from the additional synthetic-noise test.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[every node/.style={draw,rounded corners,align=center,text width=10.3cm,minimum height=0.62cm,font=\footnotesize}]
+\node (data) at (0,0) {NSTDB 118/119 noise variants or four other ECGs plus scaled \texttt{em} noise};
+\node (reference) at (0,-1.18) {First ECG lead and \texttt{atr} beat annotations};
+\node (paths) at (0,-2.36) {Raw signal \quad|\quad 5--20 Hz Butterworth \quad|\quad \texttt{sym4} soft thresholding};
+\node (peaks) at (0,-3.54) {Same \texttt{find\_peaks} settings in all three paths};
+\node (score) at (0,-4.72) {Noisy 10-s windows; one-to-one matching within $\pm150$ ms; TP, FP, FN, pooled $F_1$};
+\node (uncertainty) at (0,-5.90) {NSTDB: paired within-record window bootstrap\quad|\quad Extra test: descriptive per-record and pooled $F_1$};
+\draw[->] (data) -- (reference);
+\draw[->] (reference) -- (paths);
+\draw[->] (paths) -- (peaks);
+\draw[->] (peaks) -- (score);
+\draw[->] (score) -- (uncertainty);
+\end{tikzpicture}
+\caption{Implemented R-peak comparison workflow. The additional four-record test reuses one synthetically scaled electrode-motion noise excerpt.}
+\label{fig:workflow}
+\end{figure}
+
+\begin{algorithm}[H]
+\caption{Fixed-parameter R-peak comparison and scoring}
+\label{alg:peak-comparison}
+\footnotesize
+\begin{algorithmic}[1]
+\Require NSTDB variants and annotations; four additional ECG records; \texttt{em} noise
+\State Fix sampling, filter, wavelet, peak-distance, prominence, and matching settings
+\For{each NSTDB variant}
+    \State Read first ECG lead and \texttt{atr} annotations
+    \For{each annotation}
+        \If{its symbol belongs to the predefined beat set}
+            \State Retain its sample position as a reference beat
+        \EndIf
+    \EndFor
+    \State Form raw, Butterworth-filtered, and wavelet-thresholded signals
+    \For{each of the three signals}
+        \State Detect peaks with the same \texttt{find\_peaks} settings
+        \State Match detections one-to-one to reference beats within $\pm150$ ms
+        \State Count TP, FP, FN in the interiors of noisy ten-second windows
+    \EndFor
+    \State Pool counts; draw paired window-bootstrap samples for the three methods
+\EndFor
+\For{each additional ECG record and target SNR}
+    \State Add the scaled \texttt{em} excerpt; apply the same three detector paths
+    \State Match and count events in each retained ten-second window interior
+    \State Pool TP, FP, FN and calculate descriptive $F_1$
+\EndFor
+\end{algorithmic}
+\end{algorithm}
 
 \subsection{Scoring and uncertainty}
-Predicted and reference peaks are matched one-to-one within $\pm150$ ms. Pooled $F_1=2TP/(2TP+FP+FN)$ is calculated by variant. Ninety-five percent confidence intervals come from 1,000 paired bootstrap resamples of windows within each original NSTDB record. The four-record stress test reports per-record and pooled descriptive F1 without confidence intervals.
+Each reference beat is assigned to the nearest unused detected peak within $\pm150$ ms, if one exists. An assigned peak is a true positive (TP); unmatched detections and reference beats are false positives (FP) and false negatives (FN). For the NSTDB analysis, matching is performed over the full recording and the resulting events are counted inside the retained noisy-window interiors. For the separate stress test, matching is performed within each retained window interior. Pooled $F_1=2TP/(2TP+FP+FN)$ is computed from summed event counts, rather than by averaging window-level $F_1$ values. The primary independent variable is preprocessing path; SNR identifies the noise condition. The dependent endpoint is R-peak detection $F_1$.
+
+For each NSTDB variant, 1,000 bootstrap samples of its 78 windows were drawn with replacement using the same sampled window indices for all three methods. The 2.5th and 97.5th percentiles give within-record 95\% intervals and paired differences. Resampling does not treat the six SNR variants as independent subjects. The four-record stress test reports per-record and pooled descriptive $F_1$ without population confidence intervals. There is no model-training split or independent parameter-tuning set. Keeping detector settings fixed avoids selecting a favourable method from these test windows, but the original NSTDB variants share two base ECGs and the extra test repeats one noise excerpt. Neither analysis establishes generalisation to a new patient population.
+
+
 
 \section{Results}
 \begin{table}[ht]
