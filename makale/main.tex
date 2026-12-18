@@ -14,6 +14,7 @@
 \begin{frontmatter}
 \title{R-Peak Detection Under Electrode-Motion Noise in the MIT-BIH Noise Stress Test Database}
 \author{Merve Demircio\u{g}lu}
+\author{Sinan G\"urel}
 \begin{abstract}
 Electrode-motion noise can obscure R peaks and reduce the reliability of simple ECG peak detectors. This study evaluates how two fixed preprocessing approaches affect R-peak detection on the MIT-BIH Noise Stress Test Database. The 118 and 119 base recordings were examined at 0, 6, and 24 dB, yielding six signal variants rather than six independent patients. For each variant, 78 ten-second windows from the noisy intervals were evaluated at a sampling rate of 360 Hz. A raw-signal peak detector served as the baseline. The same detector was applied after a fourth-order, zero-phase 5--20 Hz Butterworth band-pass filter and after eight-level sym4 wavelet soft-thresholding. Predicted peaks were matched one-to-one with beat annotations within 150 ms. Performance was measured by pooled F1 score, with uncertainty from 1,000 paired within-record bootstrap resamples of windows. On 118e24, F1 was 0.946 for the raw baseline, 0.997 for Butterworth preprocessing, and 0.962 for wavelet preprocessing. On the 0 dB variants, Butterworth F1 was 0.620 for 118e00 and 0.576 for 119e00. The six variants share only two base recordings. As a separate fixed-parameter stress test, electrode-motion noise was synthetically added to four different MIT-BIH Arrhythmia Database base ECGs (100, 101, 103, 105). At 0 dB, pooled F1 was 0.866 for raw, 0.901 for Butterworth, and 0.876 for wavelet preprocessing; at 6 dB, corresponding values were 0.939, 0.967, and 0.953. These results provide a limited cross-record check, not clinical or population-level generalization.
 \end{abstract}
@@ -23,9 +24,27 @@ ECG \sep R-peak detection \sep electrode-motion noise \sep Butterworth filter \s
 \end{frontmatter}
 
 \section{Introduction}
-Electrode-motion artefacts can obscure ECG R peaks. This draft compares fixed preprocessing choices on the MIT-BIH Noise Stress Test Database (NSTDB) \cite{nstdb}. It is a within-record comparison, not a clinical validation.
+R peaks mark ventricular depolarisation and provide event locations for subsequent ECG analysis. Electrode-motion artefact can introduce peaks or obscure true peaks, making this event-detection task sensitive to preprocessing. The MIT-BIH Noise Stress Test Database (NSTDB) combines two annotated base ECG recordings with controlled noise conditions and therefore permits a paired comparison of detector paths under a common reference \cite{nstdb}. The present work asks how a fixed R-peak detector behaves on raw ECG, after Butterworth band-pass filtering, and after wavelet soft thresholding. It evaluates event-detection F1, not diagnostic classification or signal reconstruction quality.
 
-Recent work has addressed related but distinct tasks. Rahman et al. proposed a learned noise detector that drops contaminated segments before wearable ECG classification \cite{rahman2025}. Sanz-Guerrero et al. developed an attention-based network for full-wave delineation on the 12-lead LUDB dataset \cite{sanz2026}. Costabile et al. studied a three-point weighted pre-filter before conventional ECG denoisers using signal-reconstruction metrics \cite{costabile2026}. Their datasets and endpoints differ from the NSTDB R-peak F1 comparison here; numerical scores are not directly comparable.
+Related studies address different endpoints and designs. Rahman et al. investigated a learned noise detector that excludes contaminated segments before wearable ECG classification \cite{rahman2025}. Sanz-Guerrero et al. developed an attention-based network for multi-wave delineation on 12-lead ECG \cite{sanz2026}. Costabile et al. evaluated a short weighted pre-filter before denoisers using signal-reconstruction measures \cite{costabile2026}. Table~\ref{tab:prior-work} separates those aims from the present R-peak comparison; their reported scores should not be placed on the same numerical scale.
+
+\begin{table}[ht]
+\centering
+\caption{Scope of related work and the present study. Endpoints differ and numerical performance values are not directly comparable.}
+\label{tab:prior-work}
+\begin{tabular}{p{2.8cm}p{5.0cm}p{4.1cm}}
+\toprule
+Study & Main approach & Endpoint \\
+\midrule
+Rahman et al. \cite{rahman2025} & Learned noise identification and segment exclusion & ECG classification \\
+Sanz-Guerrero et al. \cite{sanz2026} & Attention-based network & ECG wave delineation \\
+Costabile et al. \cite{costabile2026} & Weighted pre-filter before denoisers & Signal-reconstruction measures \\
+Present study & Fixed raw, Butterworth, and wavelet paths with one peak detector & R-peak detection F1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The contribution is a transparent, fixed-parameter comparison on noisy NSTDB windows, with paired within-record uncertainty, followed by a separate synthetic electrode-motion stress test on four other base ECGs \cite{mitdb}. The NSTDB variants represent two base recordings, and the extra test reuses one noise excerpt. These design constraints limit the conclusion to the tested records; the study does not claim a new detection algorithm or clinical generalisability.
 
 \section{Materials and methods}
 \subsection{Data and evaluation windows}
@@ -95,9 +114,10 @@ For each NSTDB variant, 1,000 bootstrap samples of its 78 windows were drawn wit
 
 
 \section{Results}
+The NSTDB analysis includes 78 noisy ten-second windows per variant. Table~\ref{tab:f1} reports F1 computed from pooled TP, FP, and FN counts rather than an average of window F1 values.
 \begin{table}[ht]
 \centering
-\caption{Pooled F1 on noisy ten-second windows.}
+\caption{Pooled F1 on noisy ten-second windows in the six NSTDB variants (78 windows per variant). Values are rounded to three decimals.}
 \label{tab:f1}
 \begin{tabular}{lccc}
 \toprule
@@ -112,7 +132,7 @@ Variant & Raw & Butterworth & Wavelet \\
 \bottomrule
 \end{tabular}
 \end{table}
-Butterworth has the highest pooled F1 point estimate in each variant (Table~\ref{tab:f1}). On 118e24, its paired difference from raw is 0.051 (95\% CI: 0.041--0.061). Wavelet thresholding does not improve on raw in every variant.
+Butterworth has the highest pooled F1 point estimate in each variant (Table~\ref{tab:f1}). On 118e24, the raw, Butterworth, and wavelet F1 values are 0.946, 0.997, and 0.962, respectively. The paired Butterworth-minus-raw difference is 0.051 (within-record 95\% bootstrap interval: 0.041--0.061). Wavelet thresholding does not improve on raw in every variant: on 118e00 its F1 is 0.540 versus 0.543 for raw.
 
 \begin{figure}[ht]
 \centering
@@ -124,7 +144,7 @@ Figure~\ref{fig:f1} displays the six-variant comparison; its intervals do not re
 
 \begin{table}[ht]
 \centering
-\caption{Pooled F1 across four different MIT-BIH base ECGs with synthetically added electrode-motion noise; 240 windows per SNR.}
+\caption{Pooled F1 across four different MIT-BIH base ECGs with synthetically added electrode-motion noise; 240 windows per SNR and method. Values are rounded to three decimals.}
 \label{tab:external}
 \begin{tabular}{lccc}
 \toprule
@@ -147,10 +167,18 @@ Butterworth had the highest pooled point estimate at each target SNR in this add
 Figure~\ref{fig:external} shows variation across the four ECG recordings; no population confidence interval was estimated.
 
 \section{Discussion and limitations}
-The six original NSTDB variants come from only two base recordings. Window-level bootstrap quantifies within-record variation but cannot establish generalization to independent patients. The added four-record test uses different ECG base recordings and frozen parameters, but its electrode-motion noise is synthetically added from one shared excerpt; it is not a naturally collected noisy-ECG clinical test. The small number of base ECGs does not justify population-level uncertainty estimates. No independent tuning set was used. The related papers study different tasks and include methodological development or broader validation \cite{rahman2025,sanz2026,costabile2026}. Consequently, this draft does not claim a new algorithm or journal-level novelty.
+In the six NSTDB variants, the fixed Butterworth path gave the highest pooled F1 point estimate, with the largest practical value of the comparison appearing under the noisier conditions (Table~\ref{tab:f1}). For example, the 118e24 paired Butterworth-minus-raw difference was 0.051, with a within-record 95\% bootstrap interval of 0.041--0.061. These intervals describe resampling variation among the observed windows. They do not provide evidence about a population of independent patients.
+
+The band-pass filter may suppress some low-frequency motion artefact and out-of-band fluctuations before the shared peak detector is applied. That explanation is consistent with the tested signal-processing path, but the current experiment does not isolate the spectral mechanism or optimise the passband. The wavelet path did not consistently outperform the raw baseline; on 118e00, its pooled F1 was 0.540 compared with 0.543 for raw. A single universal threshold and the same prominence setting after three differently scaled signals may contribute to this pattern, but the present results do not establish which factor is responsible. These are interpretations of the measured comparison rather than claims that one preprocessing method is generally superior.
+
+The six NSTDB variants derive from only two base ECG recordings. The added test includes four different base ECGs and frozen detector settings, but the electrode-motion noise is synthetically added from one reused excerpt; it is not naturally collected noisy clinical ECG. Butterworth remained highest in pooled F1 at 0, 6, and 24 dB in that test (Table~\ref{tab:external}), yet it was not highest on every record: on record 103 at 6 dB, wavelet reached 0.938 and Butterworth 0.929. This record-level exception argues against treating the pooled result as a universal ranking. The four-record sample is too small for a population confidence interval, and no independent parameter-tuning set or prospective test was used.
+
+The related publications address noise rejection for classification, ECG delineation, and signal reconstruction rather than the same R-peak F1 endpoint \cite{rahman2025,sanz2026,costabile2026}. Their reported metrics are therefore not directly comparable to these tables. This work is a fixed-parameter comparison and a limited cross-record stress test; it does not establish a new detector, clinical utility, or journal-level novelty.
 
 \section{Conclusion}
-For the tested noisy windows and fixed detector settings, Butterworth preprocessing gave the highest pooled F1 point estimate across all six NSTDB variants and across four additional base ECGs at each tested synthetic-noise SNR. It was not the top method for every individual external record.
+With the detector settings fixed, Butterworth preprocessing gave the highest pooled R-peak F1 point estimate in each of the six NSTDB variants. In the separate four-record synthetic electrode-motion test, it also gave the highest pooled point estimate at each tested SNR, although an individual-record exception remained. The evidence supports a comparison on these particular records and noise constructions, not a claim of clinical superiority or generalisation to unseen patients.
+
+Future work should evaluate the same frozen detector on more independent base ECGs with naturally acquired electrode-motion artefacts, report record-level variability, and test whether the observed ranking persists. If parameters are revised, they should be chosen on a separate development set before evaluating a held-out test set. A larger independent sample would also allow uncertainty to be estimated at the record level rather than only from windows within the same recordings.
 
 \section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
 ChatGPT (Codex) assisted with code drafting, debugging, structure, and language. The author will verify the code, results, and final text before any manuscript submission.
